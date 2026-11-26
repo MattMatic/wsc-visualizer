@@ -39,3 +39,7 @@ Format: `SHAPING-DUMP-SPEC.md` (dw-font-check / ShapingCompare). `js/shapedump-c
 Dump comparison runs in up to 7 web workers (`js/dumpworker.js`, each with its own HarfBuzz). A word is always sent to the same worker (hash of the word), and every worker caches its
 HarfBuzz results per word, paragraph direction and itemisation mode. Loading a second dump of the same corpus (for example the other engine, or a re-dump after a tool fix) therefore
 does not reshape the words. Dropping a new font, or changing the script/language boxes, restarts the workers and clears the caches.
+
+# PDF of the differences
+After loading the files, press **Export PDF** and choose *Save as PDF* in the print dialog. The report lists the differing words with each engine's drawing (and optionally the glyph tables),
+using the current *Color*, *Highlight* and *Baseline* settings. Large comparisons are exported in batches: set *from difference* and *max words* (default 200).

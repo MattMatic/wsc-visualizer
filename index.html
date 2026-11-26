@@ -33,6 +33,7 @@ table,th,td {
 <script type="text/javascript" src="./js/doubletap.js"></script>
 <script type="text/javascript" src="./js/dragdrop.js"></script>
 <script type="text/javascript" src="./js/shortcut.js"></script>
+<script type="text/javascript" src="./js/pdfreport.js"></script>
 
 <script type='module' async defer>
 'use strict';
@@ -122,6 +123,15 @@ async function onResourcesLoaded() {
     <td><input type='checkbox' id='cbHighlight'><label for='cbHighlight'>Highlight</label></input></td>
     <td><input type='checkbox' id='cbBaseline' checked><label for='cbBaseline'>Baseline</label></input></td>
 </table>
+<p>
+  <b>PDF of differences:</b>
+  from difference <input type='number' id='inpReportFrom' value='1' min='1' style='width:6em'>
+  max words <input type='number' id='inpReportMax' value='200' min='1' style='width:6em'>
+  <input type='checkbox' id='cbReportTables' checked><label for='cbReportTables'>Glyph tables</label>
+  <button id='btnReport'>Export PDF</button>
+  <span id='spanReport'></span>
+  <br/><small>Opens the print dialog: choose "Save as PDF". Uses the Color, Highlight and Baseline settings above.</small>
+</p>
 <table width='100%' border='1'>
   <tr>
     <td>
@@ -464,7 +474,8 @@ function getGlyphColor(index) {
 
 function tol(v1, v2) { return (Math.abs(v1 - v2) > tolerance); }
 
-function showRendering(eleSvg, eleGlyphs, glyphData, ref, key) {
+/* Build one engine's drawing and glyph table (no DOM changes: shared by the viewer and the PDF report). */
+function buildRendering(glyphData, ref, key) {
   function spanTxt(txt) {
     return `<span class='gdIndex'>${txt}</span>`;
   }
@@ -496,8 +507,8 @@ function showRendering(eleSvg, eleGlyphs, glyphData, ref, key) {
   const y = 0;
 
   // Do the 'difference' highlight first
-  if (glyphData.fail && ref) {
-    eleGlyphs.style.backgroundColor = '#fcc';
+  const failed = !!(glyphData.fail && ref);
+  if (failed) {
     if (cbHighlight.checked) {
       for (let i=0; i<glyphs.length; i++) {
         const ge = glyphs[i];
@@ -508,8 +519,6 @@ function showRendering(eleSvg, eleGlyphs, glyphData, ref, key) {
         }
       }
     }
-  } else {
-    eleGlyphs.style.backgroundColor = '';
   }
 
   const width = dr.total;
@@ -551,9 +560,15 @@ function showRendering(eleSvg, eleGlyphs, glyphData, ref, key) {
   }
 
   gtxt += `<em>width ${width}</em>`;
-  eleGlyphs.innerHTML = gtxt;
+  return { svg: svg, table: gtxt, failed: failed, glyphs: glyphs, xs: dr.xs, width: width };
+}
 
-  svg = wrapSvg(svg, {
+function showRendering(eleSvg, eleGlyphs, glyphData, ref, key) {
+  const r = buildRendering(glyphData, ref, key);
+  eleGlyphs.style.backgroundColor = r.failed ? '#fcc' : '';
+  eleGlyphs.innerHTML = r.table;
+
+  const svg = wrapSvg(r.svg, {
     xmin: -250,
     ymin: -1800,
     height: 3000,
@@ -909,6 +924,7 @@ patchEventClick(gotoNext,  [btnNext]);
 patchEventClick(gotoLast,  [btnLast]);
 patchEventClick(gotoIndex, [btnGoIndex]);
 patchEventInput(updateCheckboxes, [cbGlyphColors, cbHighlight, cbBaseline]);
+patchEventClick(exportReport, [btnReport]);
 </script>
 
 <br/>
