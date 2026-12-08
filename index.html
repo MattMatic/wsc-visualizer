@@ -132,6 +132,12 @@ async function onResourcesLoaded() {
   <span id='spanReport'></span>
   <br/><small>Opens the print dialog: choose "Save as PDF". Uses the Color, Highlight and Baseline settings above.</small>
 </p>
+<p id='pExportDump' hidden>
+  <b>Dump of differences:</b>
+  <button id='btnExportDump'>Export dump subset</button>
+  <span id='spanExportDump'></span>
+  <br/><small>Saves each loaded *.dws.txt / *.cts.txt again with only the words that differ from HarfBuzz (header kept), as *.diffs.dws.txt / *.diffs.cts.txt.</small>
+</p>
 <table width='100%' border='1'>
   <tr>
     <td>
@@ -861,7 +867,50 @@ async function buildFromDumps() {
   headDirectWrite.hidden = !hasDW; tdDirectWrite.hidden = !hasDW; tdGlyphsDirectWrite.hidden = !hasDW;
   headUniscribe.hidden = true; tdUniscribe.hidden = true; tdGlyphsUniscribe.hidden = true;
   headCoreText.hidden = !hasCT; tdCoreText.hidden = !hasCT; tdGlyphsCoreText.hidden = !hasCT;
+  pExportDump.hidden = false; spanExportDump.innerText = '';
   decideButtonProcessEnable();
+}
+
+/*
+ * Export the subset of each loaded dump that differs from HarfBuzz: the header (everything before the first word) is copied as is,
+ * with WORDS set to the new count and a SUBSET line added; then every record (word line + its tab lines) of a word that differs.
+ * Error records ("\tdn!" / "\tct!") are not compared, so they are left out.
+ */
+function exportDumpDiffs() {
+  if (!dumpFiles.length || !wscDiffs?.length) return;
+  const byWord = new Map(); for (const e of wscDiffs) byWord.set(e.w, e);
+  const notes = [];
+  for (const df of dumpFiles) {
+    const text = df.text;
+    const engine = (/^\t# ENGINE:\t?\s*(\w+)/m.exec(text.slice(0, 6000)) || [])[1] || (/\.dws\./i.test(df.filename) ? 'dn' : 'ct');
+    const nl = text.includes('\r\n') ? '\r\n' : '\n';
+    const header = [], out = [];
+    let pos = text.charCodeAt(0) === 0xFEFF ? 1 : 0, rec = null, keep = false, inHeader = true, kept = 0, total = 0;
+    const flush = () => { if (rec && keep) { out.push(...rec); kept++; } rec = null; keep = false; };
+    while (pos < text.length) {
+      let e = text.indexOf('\n', pos); if (e < 0) e = text.length;
+      let end = e; if (end > pos && text.charCodeAt(end - 1) === 13) end--;
+      const line = text.slice(pos, end);
+      pos = e + 1;
+      if (line.length && line.charCodeAt(0) !== 9) {            // a word line starts a record
+        flush(); inHeader = false; total++;
+        rec = [line]; keep = !!byWord.get(line)?.[engine]?.fail;
+      } else if (inHeader) header.push(line);
+      else if (rec) rec.push(line);
+      else if (line.length) out.push(line);                      // stray tab line between records: keep it
+    }
+    flush();
+    for (let i = 0; i < header.length; i++) if (/^\t# WORDS:/.test(header[i])) header[i] = '\t# WORDS:\t' + kept;
+    let h = header.length; while (h > 0 && header[h - 1] === '') h--;   // put the SUBSET line after the last header line
+    header.splice(h, 0, `\t# SUBSET:\tdifferences from HarfBuzz only (${kept} of ${total} words) from ${df.filename}`);
+    const name = df.filename.replace(/\.(dws|cts|ct)\.txt$/i, '.diffs.$1.txt');
+    const blob = new Blob([header.concat(out).join(nl) + nl], { type: 'text/plain;charset=utf-8' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    notes.push(`${name}: ${kept} of ${total} words`);
+  }
+  spanExportDump.innerText = notes.join('; ');
 }
 
 async function handleDropFiles(file, event, files) {
@@ -878,6 +927,7 @@ async function handleDropFiles(file, event, files) {
     else
     if (filename.endsWith('.wsc.txt')) {
       dumpFiles = [];
+      pExportDump.hidden = true;
       wscFile = {file:file, filename:filename};
       await handleDropWsc(wscFile);
     }
@@ -925,9 +975,10 @@ patchEventClick(gotoLast,  [btnLast]);
 patchEventClick(gotoIndex, [btnGoIndex]);
 patchEventInput(updateCheckboxes, [cbGlyphColors, cbHighlight, cbBaseline]);
 patchEventClick(exportReport, [btnReport]);
+patchEventClick(exportDumpDiffs, [btnExportDump]);
 </script>
 
 <br/>
-2026-11-19 17:05
+2026-12-08 09:21
 </body>
 </html>
